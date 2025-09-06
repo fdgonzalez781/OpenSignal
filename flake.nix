@@ -23,6 +23,15 @@
           blueprint-compiler
           librsvg
           makeWrapper
+          wrapGAppsHook
+          xorg.libX11
+          xorg.libXext
+          xorg.libXcursor
+          xorg.libXrandr
+          xorg.libXrender
+          xorg.libXi
+          xorg.libXcomposite
+          xorg.libXdamage
         ];
 
         buildInputs = with pkgs; [
@@ -42,7 +51,53 @@
           blueprint-compiler
           librsvg
           gsettings-desktop-schemas
+          adwaita-icon-theme
+          hicolor-icon-theme
+          fontconfig
         ];
+
+        rustBuild = pkgs.rustPlatform.buildRustPackage (finalAttrs: {
+          inherit nativeBuildInputs buildInputs;
+          pname = "opensignal";
+          version = "1.0.0";
+          src = ./.;
+          cargoHash = "sha256-S6MYT/qJ29BuJWJjrf6LHdGSngOWJeJJBlghEzd5pFU=";
+          buildFeatures = [ "binary" ];
+          cargoBuildFlags = [ "--bin" "opensignal" ];
+          cargoInstallFlags = [ "--bin" "opensignal" ];
+          doCheck = false;
+          postInstall = ''
+            cp -r $src/icons $out/bin/icons
+          '';
+          hooks = [ pkgs.wrapGAppsHook ];
+        });
+
+        dockerImage = pkgs.dockerTools.buildImage {
+          name = "opensignal";
+          tag = "1.0.0";
+          contents = [
+            rustBuild
+            pkgs.gsettings-desktop-schemas
+            pkgs.gtk4
+            pkgs.libadwaita
+            pkgs.adwaita-icon-theme
+            pkgs.hicolor-icon-theme
+            pkgs.librsvg
+            pkgs.fontconfig
+            pkgs.signal-cli
+            pkgs.xorg.libX11
+            pkgs.xorg.libXcomposite
+            pkgs.xorg.libXcursor
+            pkgs.xorg.libXdamage
+            pkgs.xorg.libXext
+            pkgs.xorg.libXi
+            pkgs.xorg.libXrandr
+            pkgs.xorg.libXrender
+          ];
+          config = { 
+            Cmd = [ "${rustBuild}/bin/opensignal" ]; 
+          };
+        };
       in {
         devShells.default = pkgs.mkShell {
           inherit nativeBuildInputs buildInputs;
@@ -50,21 +105,7 @@
             echo ${pkgs.librsvg}
           '';
         };
-        packages.default = pkgs.rustPlatform.buildRustPackage (finalAttrs: {
-          inherit nativeBuildInputs buildInputs;
-          pname = "opensignal";
-          version = "1.0.0";
-          src = ./.;
-          cargoHash = "sha256-/0m5q0VIMZikaniYEk52byc+ToJxiwiJefr1kS2Nl5M=";
-          buildFeatures = [ "binary" ];
-          cargoBuildFlags = [ "--bin" "opensignal" ];
-          cargoInstallFlags = [ "--bin" "opensignal" ];
-          doCheck = false;
-          postInstall = ''
-            cp -r $src/icons $out/bin/icons
-            wrapProgram $out/bin/opensignal --set LD_LIBRARY_PATH ${pkgs.librsvg}/lib --set GDK_PIXBUF_MODULE_FILE ${pkgs.librsvg}/lib/gdk-pixbuf-2.0/2.10.0/loaders.cache
-          '';
-        });
+        packages.default = dockerImage;        
       }
     );
 }
